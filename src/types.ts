@@ -41,6 +41,7 @@ export type AgentType =
   | 'warp'
   | 'windsurf'
   | 'zencoder'
+  | 'zenflow'
   | 'pochi'
   | 'adal'
   | 'universal';
