@@ -17,7 +17,7 @@ import { track, flushTelemetry } from './telemetry.ts';
 import { isRunningInAgent } from './detect-agent.ts';
 import { agents, isUniversalAgent } from './agents.ts';
 import type { AgentType } from './types.ts';
-import { fetchSkillFolderHash, getGitHubToken } from './skill-lock.ts';
+import { fetchSkillFolderHash, fetchGitSkillFolderHash, getGitHubToken } from './skill-lock.ts';
 import { readLocalLock, type LocalSkillLockEntry } from './local-lock.ts';
 import {
   buildUpdateInstallSource,
@@ -499,9 +499,6 @@ function getSkipReason(entry: SkillLockEntry): string {
   if (entry.sourceType === 'local') {
     return 'Local path';
   }
-  if (entry.sourceType === 'git') {
-    return 'Git URL';
-  }
   if (entry.sourceType === 'well-known') {
     return 'Well-known skill';
   }
@@ -619,6 +616,18 @@ async function updateGlobalSkills(
     const entry = lock.skills[skillName];
     if (!entry) continue;
 
+    // Local paths and well-known skills cannot be re-fetched for hash comparison.
+    if (entry.sourceType === 'local' || entry.sourceType === 'well-known') {
+      skipped.push({
+        name: skillName,
+        reason: getSkipReason(entry),
+        sourceUrl: entry.sourceUrl,
+        sourceType: entry.sourceType,
+        ref: entry.ref,
+      });
+      continue;
+    }
+
     if (!entry.skillFolderHash || !entry.skillPath) {
       skipped.push({
         name: skillName,
@@ -640,12 +649,10 @@ async function updateGlobalSkills(
     );
 
     try {
-      const latestHash = await fetchSkillFolderHash(
-        entry.source,
-        entry.skillPath!,
-        token,
-        entry.ref
-      );
+      const latestHash =
+        entry.sourceType === 'github'
+          ? await fetchSkillFolderHash(entry.source, entry.skillPath!, token, entry.ref)
+          : await fetchGitSkillFolderHash(entry.sourceUrl, entry.skillPath!, entry.ref);
       if (latestHash && latestHash !== entry.skillFolderHash) {
         updates.push({ name: skillName, source: entry.source, entry });
       }
